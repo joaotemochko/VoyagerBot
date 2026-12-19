@@ -1,0 +1,100 @@
+# Configuração mínima do Lavalink v4 para o VoyagerBot (foco em pouca RAM/CPU).
+# Referência completa: https://lavalink.dev/configuration/
+
+server:
+  port: 2333
+  address: 0.0.0.0
+  http2:
+    enabled: false
+
+lavalink:
+  plugins:
+    # A fonte nativa de YouTube do Lavalink foi descontinuada; este plugin a substitui.
+    # Confira a versão mais recente em https://github.com/lavalink-devs/youtube-source/releases
+    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
+      snapshot: false
+    # LavaSrc: links do Spotify (e outras plataformas) tocados por "espelhamento" no YouTube/SoundCloud.
+    # https://github.com/topi314/LavaSrc/releases
+    - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
+      snapshot: false
+
+  server:
+    # Valor substituído pela variável LAVALINK_SERVER_PASSWORD definida no docker-compose.yml.
+    password: "troque-no-arquivo-env"
+    sources:
+      youtube: false # desligado: quem cuida do YouTube é o plugin acima
+      bandcamp: true
+      soundcloud: true
+      twitch: true
+      vimeo: true
+      nico: false
+      http: false # desligado por segurança (evita que usuários façam o servidor acessar URLs arbitrárias)
+      local: false
+    bufferDurationMs: 400
+    frameBufferDurationMs: 5000 # 5s de áudio já codificado em buffer: absorve picos de CPU/GC da VPS
+    opusEncodingQuality: 10
+    resamplingQuality: LOW # reamostragem mais barata (diferença inaudível em chamada de voz)
+    trackStuckThresholdMs: 10000
+    useSeekGhosting: true
+    youtubePlaylistLoadLimit: 6 # páginas de 100 faixas
+    playerUpdateInterval: 5
+    youtubeSearchEnabled: true
+    soundcloudSearchEnabled: true
+    gc-warnings: true
+
+plugins:
+  youtube:
+    enabled: true
+    allowSearch: true
+    allowDirectVideoIds: true
+    allowDirectPlaylistIds: true
+    # Ordem de tentativa dos "clientes" do YouTube. MUSIC atende às buscas do YouTube Music
+    # (padrão do wavelink). Se o YouTube começar a bloquear, veja o README do youtube-source
+    # (OAuth / poToken / remoteCipher).
+    clients:
+      - MUSIC
+      - ANDROID_VR
+      - WEB
+      - WEBEMBEDDED
+
+  lavasrc:
+    # Como achar o áudio de uma faixa do Spotify: primeiro pelo ISRC (código único da gravação),
+    # depois pelo nome no YouTube e, por fim, no SoundCloud (se o YouTube bloquear a VPS).
+    providers:
+      - 'ytsearch:"%ISRC%"'
+      - "ytsearch:%QUERY%"
+      - "scsearch:%QUERY%"
+    sources:
+      # Ligado com SPOTIFY_ENABLED=true no .env (requer SPOTIFY_CLIENT_ID/SECRET, gratuitos em
+      # https://developer.spotify.com/dashboard).
+      spotify: ${SPOTIFY_ENABLED:false}
+      applemusic: false
+      deezer: false
+      yandexmusic: false
+      flowerytts: false
+      youtube: false
+      vkmusic: false
+      tidal: false
+      qobuz: false
+      ytdlp: false
+      jiosaavn: false
+    spotify:
+      clientId: "${SPOTIFY_CLIENT_ID:}"
+      clientSecret: "${SPOTIFY_CLIENT_SECRET:}"
+      countryCode: "${SPOTIFY_COUNTRY:BR}"
+      playlistLoadLimit: 3 # páginas de 100 faixas (o bot também limita a fila em MAX_QUEUE_SIZE)
+      albumLoadLimit: 2 # páginas de 50 faixas
+      resolveArtistsInSearch: false # mais rápido e menos requisições
+      localFiles: false
+
+metrics:
+  prometheus:
+    enabled: false
+
+sentry:
+  dsn: ""
+
+logging:
+  level:
+    root: INFO
+    lavalink: INFO

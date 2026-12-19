@@ -1,0 +1,9 @@
+.git
+.env
+.dist
+data
+lavalink
+**/__pycache__
+*.db*
+venv
+.venv

@@ -1,0 +1,4 @@
+# Apenas 3 dependências diretas. Nada de PyNaCl/FFmpeg: o áudio é todo processado pelo Lavalink.
+discord.py>=2.7,<3
+wavelink>=3.5,<4
+aiosqlite>=0.22,<1

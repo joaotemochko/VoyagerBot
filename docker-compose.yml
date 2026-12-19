@@ -1,0 +1,75 @@
+# VoyagerBot + Lavalink v4 na mesma VPS.
+#
+# Orçamento de memória (perfil padrão, VPS de 1 GB):
+#   Lavalink  -> mem_limit 560m  (heap Java máx. 256m + metaspace + code cache + memória nativa)
+#   Bot       -> mem_limit 160m
+#   Sobra ~280 MB para o sistema operacional e o Docker.
+#   Confira o uso real com `docker stats` e ajuste: são tetos, não reservas.
+#
+# VPS de 512 MB: use os valores comentados "512MB" abaixo E crie 1 GB de swap no host.
+#
+# Uso:  cp .env.example .env  (preencha)  &&  docker compose up -d --build
+
+name: voyagerbot
+
+x-logging: &default-logging
+  # Logs rotacionados para não lotar o disco pequeno da VPS gratuita.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  lavalink:
+    image: ghcr.io/lavalink-devs/lavalink:4
+    container_name: voyager-lavalink
+    restart: unless-stopped
+    environment:
+      # Flags da JVM para pouca RAM:
+      #   -Xmx256m                 teto do heap (512MB: use -Xmx192m)
+      #   -XX:+UseSerialGC         GC mais leve; ideal para 1 vCPU e heap pequeno
+      #   -XX:MaxMetaspaceSize     limita as classes carregadas (Spring + 2 plugins ficam abaixo disso)
+      #   -XX:ReservedCodeCacheSize limita o cache do JIT
+      #   -Xss512k                 pilha menor por thread
+      #   -XX:+ExitOnOutOfMemoryError  se estourar, morre e o Docker reinicia (melhor que travar)
+      _JAVA_OPTIONS: >-
+        -Xms64m -Xmx256m
+        -XX:+UseSerialGC
+        -XX:MaxMetaspaceSize=160m
+        -XX:ReservedCodeCacheSize=64m
+        -Xss512k
+        -XX:+ExitOnOutOfMemoryError
+      # Sobrescreve lavalink.server.password do application.yml (variável de ambiente tem prioridade).
+      LAVALINK_SERVER_PASSWORD: ${LAVALINK_PASSWORD:?Defina LAVALINK_PASSWORD no arquivo .env}
+      # Spotify (opcional) — lidos pelo application.yml
+      SPOTIFY_ENABLED: ${SPOTIFY_ENABLED:-false}
+      SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
+      SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
+      SPOTIFY_COUNTRY: ${SPOTIFY_COUNTRY:-BR}
+    volumes:
+      - ./lavalink/application.yml:/opt/Lavalink/application.yml:ro
+      # Os plugins (ex.: YouTube) são baixados para dentro do container na 1ª inicialização.
+      # Não montamos ./plugins de propósito: evita problemas de permissão (o Lavalink roda como uid 322).
+    expose:
+      - "2333" # só na rede interna do Compose; NÃO publique esta porta na internet
+    mem_limit: 560m # 512MB: 400m
+    memswap_limit: 560m # 512MB: 400m — sem swap para o Lavalink: swap no heap Java causa engasgos no áudio
+    logging: *default-logging
+
+  bot:
+    build: .
+    container_name: voyager-bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      LAVALINK_URI: http://lavalink:2333
+      DB_PATH: /app/data/voyager.db
+    depends_on:
+      - lavalink # o bot tenta reconectar sozinho até o Lavalink terminar de subir
+    volumes:
+      - bot_data:/app/data # SQLite persistente (playlists e preferências)
+    mem_limit: 160m # 512MB: 128m
+    logging: *default-logging
+
+volumes:
+  bot_data:
